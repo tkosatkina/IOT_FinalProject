@@ -1,0 +1,319 @@
+#include "M5Unified.h"
+#include <M5UnitENV.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <PubSubClient.h>
+#include <string.h>
+#include <ArduinoJson.h>
+
+#include "config.h"
+#include "cert.h"
+
+
+// Mqtt connection and client setup
+WiFiClientSecure espClient;
+PubSubClient client(espClient);
+
+// Device identifier for MQTT topics
+String device_id;
+String mqtt_topic;
+
+// SHT30 Humidity and Temperature I2C sensor
+SHT3X sht3x;
+// QMP6988 Pressure and Temperature I2C sensor
+QMP6988 qmp;
+
+// Sensors initialized flag
+bool sht_ok = false;
+bool qmp_ok = false;
+
+// Data collection flag
+bool send_enabled = true;
+
+// Status messages and background colors
+const String statusMessage [2] = {"Not sending data", "Sending data"};
+const uint16_t statusColor [2] = {TFT_BLUE, TFT_GREEN}; // Blue for not sending, Green for sending
+
+// Timing variables for Wi-Fi and MQTT reconnection
+unsigned long lastWifiAttemptTime = 0;
+unsigned long lastMqttAttemptTime = 0;
+
+// Function declarations
+void setup_unit_env(void);
+void setup_wifi(void);
+void connect_to_mqtt_broker(void);
+void read_button_data(void);
+void draw_status(void);
+void read_unit_env(JsonDocument& data);
+void battery_level(JsonDocument& data);
+void track_motion(JsonDocument& data);
+void publish_sensor_data_to_mqtt(void);
+
+
+/**
+ * Function to setup the M5Stack device, initialize sensors, connect to Wi-Fi, 
+ * and set up MQTT communication.
+ */
+void setup() {
+  auto cfg = M5.config();
+  M5.begin(cfg);
+
+  Serial.begin(115200);
+  Serial.println("** Starting Setup **");
+
+  // Set up display
+  M5.Display.setRotation(3);
+  M5.Display.setTextSize(3);
+
+  draw_status();
+
+  // Set up the ENV Sensor
+  if(ENABLE_ENV_SENSOR) {
+    setup_unit_env();
+  }
+  // Setup Wi-Fi
+  setup_wifi();
+
+  // Generate unique device Id
+  device_id = WiFi.macAddress();
+  device_id.replace(":", "");
+  
+  // Generate Mqtt topic 
+  mqtt_topic = String(mqtt_base_topic) + String(mqtt_specific_topic) + String(mqtt_username) + "/" + device_type + "/" + device_id + "/data";
+
+  // Configure Mqtt connection
+  espClient.setCACert(ca_cert);
+
+  client.setServer(mqtt_broker, mqtt_port);
+  client.setBufferSize(MQTT_BUFFER_SIZE);
+
+  Serial.printf("Setup complete. Device ID: %s, MQTT Topic: %s\n", device_id.c_str(), mqtt_topic.c_str());
+}
+
+/**
+ * Main loop function that continuously reads sensor data, checks for MQTT connection, 
+ * and publishes the data.
+ */
+void loop()
+{
+  read_button_data(); // Check for button presses to toggle data sending
+
+  unsigned long currentTime = millis();
+
+  // Store the time of the last sensor readings
+  static unsigned long lastSensorRead = 0;
+
+  // Reconnect to Wi-Fi if disconnected
+  if (WiFi.status() != WL_CONNECTED) {
+    
+    if(currentTime - lastWifiAttemptTime >= RECONNECT_INTERVAL) {
+      Serial.println("Wi-Fi disconnected. Attempting to reconnect...");
+      WiFi.reconnect();
+    }
+
+    return; // Skip the rest of the loop if Wi-Fi is not connected
+  }
+
+  // Reconnect to MQTT broker if disconnected
+  if (!client.connected()) {
+    connect_to_mqtt_broker();
+  }
+
+  // Process incoming MQTT messages
+  client.loop();
+
+  // Get current time since device started
+  currentTime = millis();
+
+  // Read and publish sensor data
+  if (currentTime - lastSensorRead >= READ_INTERVAL) {
+    lastSensorRead = currentTime;
+    
+    publish_sensor_data_to_mqtt();
+  }
+}
+
+void setup_unit_env()
+{
+  Serial.println("** Setting Up Unit ENV **");
+
+  // Initialize QMP6988 pressure/altitude sensor
+  qmp_ok = qmp.begin(&Wire, QMP6988_SLAVE_ADDRESS_L, EXT_SDA, EXT_SCL, I2C_FREQUENCY);
+  if (!qmp_ok)
+  {
+    Serial.println("Couldn't find QMP6988");
+  }
+
+  // Initialize SHT3X temperature/humidity sensor
+  sht_ok = sht3x.begin(&Wire, SHT3X_I2C_ADDR, EXT_SDA, EXT_SCL, I2C_FREQUENCY);
+  if (!sht_ok)
+  {
+    Serial.println("Couldn't find SHT3X");
+  }
+}
+
+/**
+ * Function to set up Wi-Fi connection. It attempts to connect to the specified Wi-Fi network using the provided SSID and password.
+ */
+void setup_wifi(void) {
+  Serial.println();
+  Serial.print("Connecting to ");
+  Serial.println(wifi_ssid);
+
+  WiFi.begin(wifi_ssid, wifi_password);
+
+  lastWifiAttemptTime = millis();
+}
+
+void connect_to_mqtt_broker(void) {
+
+  if(WiFi.status() != WL_CONNECTED || client.connected()) {
+    return;
+  }
+
+  unsigned long currentTime = millis();
+
+  // Limit reconnection interval
+  if (currentTime - lastMqttAttemptTime < RECONNECT_INTERVAL) {
+    return;
+  }
+
+  lastMqttAttemptTime = currentTime;
+
+  // Generate Mqt client Id
+  String client_id = "esp32-client-" + device_id;
+  Serial.printf("Connecting to MQTT Broker as %s.....\n", client_id.c_str());
+  
+  if (client.connect(client_id.c_str(), mqtt_username, mqtt_password)) {
+    Serial.println("Connected to MQTT broker");
+
+  } else {
+      Serial.print("Failed to connect to MQTT broker, rc=");
+      Serial.println(client.state());
+  }
+}
+
+/**
+ * Function to read data from the ENV sensors (SHT3X and QMP6988) 
+ * and add the readings to the JSON document if the sensors are functioning correctly.
+ */
+void read_unit_env(JsonDocument& data)
+{
+  // Temperature and humidity readings from SHT3X sensor
+  if (sht_ok && sht3x.update())
+  {
+    // Write data
+    data[sensorNames[TEMPERATURE]] = round(sht3x.cTemp * 10) / 10.0f; // Round to 1 decimal place
+    data[sensorNames[HUMIDITY]] = (int)round(sht3x.humidity);
+
+  } else {
+    Serial.println("Failed to read SHT3X sensor data");
+  }
+
+  // Read altitude from the QMP6988 sensor
+  if (qmp_ok && qmp.update()) {
+
+      data[sensorNames[ALTITUDE]] = round(qmp.altitude * 10) / 10.0f; // Round to 1 decimal place
+      
+    } else {
+      Serial.println("Failed to read QMP6988 sensor data");
+    }
+  }
+
+
+/**
+ * Function to read the battery percentage from the M5Stack device 
+ * and add the readings to the JSON document.
+ */
+void battery_level(JsonDocument& data)
+{
+  // Write battery level to data array
+  data[sensorNames[BATTERY_LEVEL]] = M5.Power.getBatteryLevel(); 
+}
+
+/**
+ * Function to track motion using the IMU sensor on the M5Stack device
+ * and add the readings to the JSON document.
+ */
+void track_motion(JsonDocument& data)
+{
+  // Read IMU data
+  if (M5.Imu.update()) {
+
+    auto imuData = M5.Imu.getImuData();
+
+    // Read acceleration on three axes
+    data[sensorNames[ACCELERATION]]["x"] = imuData.accel.x;
+    data[sensorNames[ACCELERATION]]["y"] = imuData.accel.y;
+    data[sensorNames[ACCELERATION]]["z"] = imuData.accel.z;
+
+  } else {
+    Serial.println("Failed to read accelerometer data");
+  }
+}
+
+/**
+ * Helping function to publish sensor data to the MQTT broker. 
+ * It checks if the client is connected, converts them to a JSON string, and publishes to the specified topic. 
+ */
+void publish_sensor_data_to_mqtt(void) {
+  if (!client.connected() || !send_enabled) {
+    return;
+  }
+
+  // Initialise JSON object for the sensor data
+  JsonDocument data;
+
+  // Include device Id
+  data["device_id"] = device_id;
+
+  // Include sensor readings
+  if (ENABLE_ENV_SENSOR) {
+    read_unit_env(data);
+  }
+
+  if(ENABLE_IMU_SENSOR) {
+    track_motion(data);
+  }
+
+  if (ENABLE_BATTERY_SENSOR) {
+    battery_level(data);
+  }
+
+  // Convert sensor data to JSON string
+  String payload;
+  serializeJson(data, payload);
+  
+  // Publish sensor data to MQTT broker
+  if (client.publish(mqtt_topic.c_str(), payload.c_str())) {
+    Serial.printf("Published: %s\n", payload.c_str());
+  } else {
+    Serial.println("Failed to publish sensor data");
+  }
+}
+
+/**
+ * Function to read button data from the M5Stack device. It checks if the button is pressed and toggles the data sending state.
+ * It also updates the display to show whether data sending is enabled or disabled.
+ */
+void read_button_data(void) {
+  M5.update();
+
+  // Check if power button is pressed
+  if (M5.BtnPWR.wasClicked()) {
+    send_enabled = !send_enabled; // Toggle data sending state
+    draw_status(); // Update display with new status
+    Serial.println(statusMessage[send_enabled]);
+  }
+}
+
+/**
+ * Function to draw the status of data sending on the M5Stack display. It shows whether data sending is enabled or disabled.
+ * The background color changes based on the data sending state.
+ */
+void draw_status(void) {
+  M5.Display.fillScreen(statusColor[send_enabled]);
+  M5.Display.setTextColor(send_enabled ? TFT_BLACK : TFT_WHITE); // Set text color based on send_enabled
+  M5.Display.setCursor(10, 10);
+  M5.Display.println(statusMessage[send_enabled]);
+}
