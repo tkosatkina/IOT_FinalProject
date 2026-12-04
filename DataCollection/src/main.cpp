@@ -225,10 +225,6 @@ void connect_to_mqtt_broker(void) {
   if (client.connect(client_id.c_str(), mqtt_username, mqtt_password)) {
     Serial.println("Connected to MQTT broker");
 
-    // FOR TESTING!!!!
-    client.subscribe("SENG3030/Wednesday/apalmer2583/mic/meta");
-    client.subscribe("SENG3030/Wednesday/apalmer2583/mic/bytes");
-
 
   } else {
       Serial.print("Failed to connect to MQTT broker, rc=");

@@ -1,154 +1,222 @@
 #include "microphone.h"
 
-const int16_t AUDIO_CHUNK_SIZE = 900; 
-const int16_t AUDIO_SAMPLE_RATE = 44100;
+const size_t AUDIO_CHUNK_SIZE = 900;
+const uint32_t AUDIO_SAMPLE_RATE = 44100;
 
-// State of the Receiver
+// Receiver state
 byte* receiveBuffer = nullptr;
 size_t expectedBytes = 0;
 size_t receivedBytes = 0;
 
-// Function to send the audio clip to the MQTT Broker
 void sendAudioClip(
     PubSubClient& client,
     String topic,
     int16_t* audioData,
-    size_t audioDataSize) 
+    size_t audioDataSize)
 {
-    size_t totalBytes = audioDataSize * sizeof(int16_t);
+    size_t totalBytes =
+        audioDataSize * sizeof(int16_t);
 
     char metaMsg[40];
 
-    sprintf(metaMsg, "num_bytes:%u", (unsigned int)totalBytes);
+    sprintf(
+        metaMsg,
+        "numbytes:%u",
+        (unsigned int)totalBytes);
 
-    client.publish((topic + "mic/meta").c_str(), metaMsg);
+    Serial.printf(
+        "Sending metadata: %s\n",
+        metaMsg);
+
+    client.publish(
+        (topic + "mic/meta").c_str(),
+        metaMsg);
+
+    delay(50);
 
     byte* audioBytes = (byte*)audioData;
-    
-    for (size_t offset = 0; offset < totalBytes; offset += AUDIO_CHUNK_SIZE) 
+
+    for (size_t offset = 0;
+         offset < totalBytes;
+         offset += AUDIO_CHUNK_SIZE)
     {
-        size_t bytesToSend = min(size_t(AUDIO_CHUNK_SIZE), totalBytes - offset);
+        size_t bytesToSend =
+            min(AUDIO_CHUNK_SIZE,
+                totalBytes - offset);
 
-        bool success = client.publish((topic + "mic/bytes").c_str(), audioBytes + offset, bytesToSend);
+        bool success =
+            client.publish(
+                (topic + "mic/bytes").c_str(),
+                audioBytes + offset,
+                bytesToSend);
 
-        if(!success)
+        if (!success)
         {
-            Serial.println("Failed to publish chunk.");
+            Serial.printf(
+                "Failed sending chunk at %u\n",
+                offset);
         }
-
-        Serial.println("Finished sending audio clip.");
     }
+
+    Serial.println(
+        "Finished sending audio clip.");
 }
 
-// Function to handle incoming metadata from the MQTT Broker
-void handleMetaData(byte* payload, unsigned int length)
+void handleMetaData(
+    byte* payload,
+    unsigned int length)
 {
     String msg;
 
-    // Convert payload into a string
-    for (unsigned int i = 0; i < length; i++) 
+    for (unsigned int i = 0;
+         i < length;
+         i++)
     {
         msg += (char)payload[i];
     }
 
-    Serial.print("Metadata received: ");
+    Serial.print(
+        "Metadata received: ");
     Serial.println(msg);
 
-    // Find the ':' character.
-    int colonIndex = msg.indexOf(':');
+    int colonIndex =
+        msg.indexOf(':');
 
-    if (colonIndex == -1)
+    if (colonIndex < 0)
     {
-        Serial.println("Invalid metadata format.");
+        Serial.println(
+            "Invalid metadata.");
         return;
     }
 
-    // Extract byte count
-    expectedBytes = msg.substring(colonIndex + 1).toInt();
+    expectedBytes =
+        msg.substring(
+            colonIndex + 1).toInt();
 
-    Serial.printf("Expecting %u bytes of audio data.\n", (unsigned int)expectedBytes);
+    Serial.printf(
+        "Expecting %u bytes.\n",
+        (unsigned int)expectedBytes);
 
-    // Free any previously allocated buffer
     if (receiveBuffer != nullptr)
     {
         free(receiveBuffer);
         receiveBuffer = nullptr;
     }
 
-    // Allocate space for audio data
-    receiveBuffer = (byte*)malloc(expectedBytes);
+    receiveBuffer =
+        (byte*)malloc(expectedBytes);
 
     if (receiveBuffer == nullptr)
     {
-        Serial.println("Failed to allocate memory for audio data.");
+        Serial.println(
+            "Failed allocation.");
+
         expectedBytes = 0;
         return;
     }
 
-    // Reset received bytes count
     receivedBytes = 0;
 
-    Serial.println("Ready to receive audio data.");
+    Serial.println(
+        "Ready for audio data.");
 }
-    
-void handleAudioChunk(byte* payload, unsigned int length)
+
+void handleAudioChunk(
+    byte* payload,
+    unsigned int length)
 {
-    //Make sure we received Metadata first
     if (receiveBuffer == nullptr)
     {
-        Serial.println("Received audio chunk without metadata. Ignoring.");
+        Serial.println(
+            "No receive buffer.");
         return;
     }
 
-    // Make sure we don't go over our expected size
-    if (receivedBytes + length > expectedBytes)
+    if (receivedBytes + length >
+        expectedBytes)
     {
-        Serial.println("Chunk would exceed expected size. Ignoring.");
+        Serial.println(
+            "Overflow prevented.");
         return;
     }
 
-    // Copy the chunk into our buffer
-    memcpy(receiveBuffer + receivedBytes, payload, length);
+    memcpy(
+        receiveBuffer + receivedBytes,
+        payload,
+        length);
+
     receivedBytes += length;
 
-    Serial.printf("Received chunk of %u bytes. Total received: %u/%u bytes.\n", length, (unsigned int)receivedBytes, (unsigned int)expectedBytes);
-
-    // If we've received all expected bytes, we can play the recording
+    Serial.printf(
+        "Received %u / %u bytes\n",
+        (unsigned int)receivedBytes,
+        (unsigned int)expectedBytes);
 
     if (receivedBytes >= expectedBytes)
     {
-        Serial.println("All audio data received. Playing recording.");
+        Serial.println(
+            "All audio data received. Playing recording.");
 
-        playRecording((int16_t*)receiveBuffer, expectedBytes);
+        playRecording(
+            receiveBuffer,
+            expectedBytes);
 
-        // Free the buffer after playing
         free(receiveBuffer);
 
         receiveBuffer = nullptr;
         expectedBytes = 0;
         receivedBytes = 0;
 
-        Serial.println("Receiver ready for next audio clip.");
+        Serial.println(
+            "Receiver ready.");
     }
 }
 
-void playRecording(int16_t* audioData, size_t audioDataSize)
+void playRecording(
+    byte* audioData,
+    size_t length)
 {
-    Serial.printf("Playing recording of size %u bytes.\n", audioDataSize);
-
-    // Mic and Speaker can't run at the same time.
+    Serial.printf(
+        "Playing recording of size %u bytes.\n",
+        (unsigned int)length);
 
     M5.Mic.end();
+
+    delay(50);
+
     M5.Speaker.begin();
 
-    M5.Speaker.playRaw(audioData, audioDataSize / sizeof(int16_t), AUDIO_SAMPLE_RATE);
+    Serial.println(
+        "Calling playRaw");
 
-    float playTimeSeconds = (audioDataSize / sizeof(int16_t)) / (float)AUDIO_SAMPLE_RATE;
+    M5.Speaker.playRaw(
+        (int16_t*)audioData,
+        length / sizeof(int16_t),
+        AUDIO_SAMPLE_RATE,
+        false,
+        1,
+        0);
 
-    delay((int)(playTimeSeconds * 1000) + 100);
+    float playTime =
+        (length / sizeof(int16_t))
+        / (float)AUDIO_SAMPLE_RATE;
+
+    Serial.printf(
+        "Estimated play time %.2f sec\n",
+        playTime);
+
+    delay(
+        (int)(playTime * 1000) + 500);
+
+    Serial.println(
+        "Stopping speaker");
 
     M5.Speaker.end();
+
+    delay(50);
+
     M5.Mic.begin();
 
-    Serial.println("Finished playing recording.");
+    Serial.println(
+        "Playback complete.");
 }

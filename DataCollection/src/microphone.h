@@ -19,7 +19,7 @@ void handleAudioChunk(
     unsigned int length);
 
 void playRecording(
-    int16_t* audioData,
-    size_t audioDataSize);
+    byte* audioData,
+    size_t length);
 
 #endif
