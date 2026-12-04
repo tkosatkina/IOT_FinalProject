@@ -9,6 +9,7 @@
 #include "config.h"
 #include "cert.h"
 #include "microphone.h"
+#include "device_gui.h"
 
 
 // Mqtt connection and client setup
@@ -114,6 +115,9 @@ void setup() {
 
   memset(rec_data, 0, record_size * sizeof(int16_t));
 
+  // Setup for device gui
+  setupGUI();
+
   Serial.printf("Setup complete. Device ID: %s, MQTT Topic: %s\n", device_id.c_str(), mqtt_topic.c_str());
 }
 
@@ -159,6 +163,10 @@ void loop()
       rec_data_index = 0;
     }
   }
+
+  // Continuously update device gui
+  updateGUI();
+
 
   // Get current time since device started
   currentTime = millis();
@@ -371,5 +379,20 @@ void mqtt_callback(char* topic, byte* payload, unsigned int length) {
   else if (topicString.endsWith("/mic/bytes"))
   {
     handleAudioChunk(payload, length);
+  }
+  else if (topicString.endsWith("/data")) // Change for dynamic enpoints from the control panel
+  {
+    // Parse mqtt bytes into a message string
+    String message = "";
+
+    Serial.print("Message:");
+    for (unsigned int i = 0; i < length; i++)
+    {
+      message += (char)payload[i];
+    }
+    Serial.println(message);
+    Serial.println("-----------------------");
+
+    parseSensorData(topicString, message);
   }
 }
