@@ -6,7 +6,7 @@
 
 void sendAudioClip(
     PubSubClient& client,
-    const std::string& topic,
+    String topic,
     int16_t* audioData,
     size_t audioDataSize);
 
