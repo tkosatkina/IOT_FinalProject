@@ -1,0 +1,9 @@
+# IOT FINAL PROJECT
+
+## Running the Website
+    Inside the "Compiled Web File" folder is an index.html file and some resources
+    You can double click the index.html file to open a fully compiled version of the website, no need to install React or npm
+
+## Source Code
+    All source code & react files are within the Source folder
+    If you have React & NPM installed you can run the project by typing "npm run dev" in the command line from the source folder
