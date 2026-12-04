@@ -3,12 +3,12 @@
 #include <Arduino.h>
 
 // WiFi configuration
-const char* wifi_ssid = "iPhone Tatiana";
-const char* wifi_password = "0976431!";
+const char* wifi_ssid = "SM-G981W2819";
+const char* wifi_password = "kihg9645";
 
 // Mqtt configuration
-const char* mqtt_username = "tkosatkina4510";
-const char* mqtt_password = "4510";
+const char* mqtt_username = "ogingerich5354";
+const char* mqtt_password = "5354";
 const char* mqtt_broker = "p07da41d.ala.us-east-1.emqxsl.com";
 const int mqtt_port = 8883;
 
