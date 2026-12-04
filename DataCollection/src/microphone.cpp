@@ -1,6 +1,6 @@
 #include "microphone.h"
 
-const int16_t AUDIO_CHUNK_SIZE = 1024; 
+const int16_t AUDIO_CHUNK_SIZE = 900; 
 const int16_t AUDIO_SAMPLE_RATE = 44100;
 
 // State of the Receiver
@@ -11,7 +11,7 @@ size_t receivedBytes = 0;
 // Function to send the audio clip to the MQTT Broker
 void sendAudioClip(
     PubSubClient& client,
-    const std::string& topic,
+    String topic,
     int16_t* audioData,
     size_t audioDataSize) 
 {
@@ -143,11 +143,9 @@ void playRecording(int16_t* audioData, size_t audioDataSize)
 
     M5.Speaker.playRaw(audioData, audioDataSize / sizeof(int16_t), AUDIO_SAMPLE_RATE);
 
-    while (M5.Speaker.isPlaying()) 
-    {
-        M5.update();
-        delay(1);
-    }
+    float playTimeSeconds = (audioDataSize / sizeof(int16_t)) / (float)AUDIO_SAMPLE_RATE;
+
+    delay((int)(playTimeSeconds * 1000) + 100);
 
     M5.Speaker.end();
     M5.Mic.begin();

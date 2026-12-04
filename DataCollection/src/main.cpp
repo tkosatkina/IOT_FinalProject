@@ -8,6 +8,7 @@
 
 #include "config.h"
 #include "cert.h"
+#include "microphone.h"
 
 
 // Mqtt connection and client setup
@@ -38,6 +39,19 @@ const uint16_t statusColor [2] = {TFT_BLUE, TFT_GREEN}; // Blue for not sending,
 unsigned long lastWifiAttemptTime = 0;
 unsigned long lastMqttAttemptTime = 0;
 
+// Recording Audio Data
+String audio_base_topic;
+
+const size_t record_number = 50;
+const size_t record_length = 240;
+const size_t record_size = record_number * record_length;
+
+const size_t record_samplerate = 44100;
+
+int16_t* rec_data;
+size_t rec_data_index = 0;
+
+
 // Function declarations
 void setup_unit_env(void);
 void setup_wifi(void);
@@ -48,6 +62,7 @@ void read_unit_env(JsonDocument& data);
 void battery_level(JsonDocument& data);
 void track_motion(JsonDocument& data);
 void publish_sensor_data_to_mqtt(void);
+void mqtt_callback(char* topic, byte* payload, unsigned int length);
 
 
 /**
@@ -86,6 +101,18 @@ void setup() {
 
   client.setServer(mqtt_broker, mqtt_port);
   client.setBufferSize(MQTT_BUFFER_SIZE);
+  client.setCallback(mqtt_callback);
+
+  // Set Up For Recording Audio Data
+  audio_base_topic = String(mqtt_base_topic) + String(mqtt_specific_topic) + String(mqtt_username) + "/";
+
+  M5.Speaker.end();
+
+  M5.Mic.begin();
+
+  rec_data = (int16_t*)heap_caps_malloc(record_size * sizeof(int16_t), MALLOC_CAP_8BIT);
+
+  memset(rec_data, 0, record_size * sizeof(int16_t));
 
   Serial.printf("Setup complete. Device ID: %s, MQTT Topic: %s\n", device_id.c_str(), mqtt_topic.c_str());
 }
@@ -121,6 +148,17 @@ void loop()
 
   // Process incoming MQTT messages
   client.loop();
+
+  auto data = &rec_data[rec_data_index * record_length];
+
+  if (M5.Mic.record(data, record_length, record_samplerate))
+  {
+    rec_data_index++;
+    if (rec_data_index >= record_number)
+    {
+      rec_data_index = 0;
+    }
+  }
 
   // Get current time since device started
   currentTime = millis();
@@ -186,6 +224,11 @@ void connect_to_mqtt_broker(void) {
   
   if (client.connect(client_id.c_str(), mqtt_username, mqtt_password)) {
     Serial.println("Connected to MQTT broker");
+
+    // FOR TESTING!!!!
+    client.subscribe("SENG3030/Wednesday/apalmer2583/mic/meta");
+    client.subscribe("SENG3030/Wednesday/apalmer2583/mic/bytes");
+
 
   } else {
       Serial.print("Failed to connect to MQTT broker, rc=");
@@ -305,6 +348,10 @@ void read_button_data(void) {
     draw_status(); // Update display with new status
     Serial.println(statusMessage[send_enabled]);
   }
+  if (M5.BtnA.wasClicked())
+  {
+    sendAudioClip(client, audio_base_topic, rec_data, record_size);
+  }
 }
 
 /**
@@ -316,4 +363,17 @@ void draw_status(void) {
   M5.Display.setTextColor(send_enabled ? TFT_BLACK : TFT_WHITE); // Set text color based on send_enabled
   M5.Display.setCursor(10, 10);
   M5.Display.println(statusMessage[send_enabled]);
+}
+
+void mqtt_callback(char* topic, byte* payload, unsigned int length) {
+  String topicString(topic);
+
+  if (topicString.endsWith("/mic/meta"))
+  {
+    handleMetaData(payload, length);
+  }
+  else if (topicString.endsWith("/mic/bytes"))
+  {
+    handleAudioChunk(payload, length);
+  }
 }
