@@ -9,6 +9,7 @@ const char* wifi_password = "0976431!";
 // Mqtt configuration
 const char* mqtt_username = "tkosatkina4510";
 const char* mqtt_password = "4510";
+
 const char* mqtt_broker = "p07da41d.ala.us-east-1.emqxsl.com";
 const int mqtt_port = 8883;
 
@@ -16,8 +17,11 @@ const char* mqtt_base_topic = "SENG3030/";
 const char* mqtt_specific_topic = "Wednesday/";
 const char* device_type = "DataCollectionDevice";
 
+// Control panel username
+const char* control_username = "ogingerich5354";
+
 // Timing configuration (ms)
-const unsigned long READ_INTERVAL = 30000;
+const unsigned long READ_INTERVAL = 30000; // ****Requirement for once per second sensor readings (1000)
 const unsigned long RECONNECT_INTERVAL = 5000;
 
 // I2C Pins for the external I2C port
