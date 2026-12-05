@@ -19,6 +19,9 @@ PubSubClient client(espClient);
 // Device identifier for MQTT topics
 String device_id;
 String mqtt_topic;
+String control_topic;
+String subscribe_topic;
+String unsubscribe_topic;
 
 // SHT30 Humidity and Temperature I2C sensor
 SHT3X sht3x;
@@ -93,6 +96,11 @@ void setup() {
   // Generate unique device Id
   device_id = WiFi.macAddress();
   device_id.replace(":", "");
+
+  // Create control topic and subscribe/unsubscribe topics from the control topic
+  control_topic = String(mqtt_base_topic) + String(mqtt_specific_topic) + String(control_username) + "/" + String(mqtt_username);
+  subscribe_topic = control_topic + "/subscribe";
+  unsubscribe_topic = control_topic + "/unsubscribe";
   
   // Generate Mqtt topic 
   mqtt_topic = String(mqtt_base_topic) + String(mqtt_specific_topic) + String(mqtt_username) + "/" + device_type + "/" + device_id + "/data";
@@ -233,8 +241,18 @@ void connect_to_mqtt_broker(void) {
   if (client.connect(client_id.c_str(), mqtt_username, mqtt_password)) {
     Serial.println("Connected to MQTT broker");
 
-    client.subscribe("SENG3030/Wednesday/ogingerich5354/mic/meta");
-    client.subscribe("SENG3030/Wednesday/ogingerich5354/mic/bytes");
+    client.subscribe(subscribe_topic.c_str());
+    client.subscribe(unsubscribe_topic.c_str());
+
+    // Testing microphone
+    // client.subscribe("SENG3030/Wednesday/ogingerich5354/mic/meta");
+    // client.subscribe("SENG3030/Wednesday/ogingerich5354/mic/bytes");
+    // client.subscribe("SENG3030/Wednesday/kmurawsky0383/mic/meta");
+    // client.subscribe("SENG3030/Wednesday/kmurawsky0383/mic/bytes");
+    // client.subscribe("SENG3030/Wednesday/apalmer2583/mic/meta");
+    // client.subscribe("SENG3030/Wednesday/apalmer2583/mic/bytes");
+
+
 
   } else {
       Serial.print("Failed to connect to MQTT broker, rc=");
@@ -371,30 +389,74 @@ void draw_status(void) {
   M5.Display.println(statusMessage[send_enabled]);
 }
 
-void mqtt_callback(char* topic, byte* payload, unsigned int length) {
+void mqtt_callback(char *topic, byte *payload, unsigned int length)
+{
+  if (length < 1)
+  {
+    Serial.println("Empty MQTT message");
+    return;
+  }
+
   String topicString(topic);
 
   if (topicString.endsWith("/mic/meta"))
   {
     handleMetaData(payload, length);
+    return; // return to caller to make sure we don't parse audio bytes
   }
   else if (topicString.endsWith("/mic/bytes"))
   {
     handleAudioChunk(payload, length);
+    return; // return to caller to make sure we don't parse audio bytes
   }
-  else if (topicString.endsWith("/data")) // Change for dynamic enpoints from the control panel
-  {
-    // Parse mqtt bytes into a message string
-    String message = "";
 
-    Serial.print("Message:");
-    for (unsigned int i = 0; i < length; i++)
+  // Parse mqtt bytes into a message string
+  String message = "";
+
+  for (unsigned int i = 0; i < length; i++)
+  {
+    message += (char)payload[i];
+  }
+  message.trim();
+
+  if (topicString == subscribe_topic || topicString == unsubscribe_topic)
+  {
+    // Make sure trimming whitespace didn't make message length 0
+    if (message.length() == 0)
     {
-      message += (char)payload[i];
+      // Empty topic
+      return;
     }
+
+    // Check if we received a subscribe control message
+    if (topicString == subscribe_topic)
+    {
+      if (client.subscribe(message.c_str()))
+      {
+        Serial.println("Subscribed to: " + message);
+      }
+      else
+      {
+        Serial.println("Subscribe request failed: " + message);
+      }
+    }
+    else // We received an unsubscribe message
+    {
+      if (client.unsubscribe(message.c_str()))
+      {
+        Serial.println("Unsubscribed to: " + message);
+      }
+      else
+      {
+        Serial.println("Unsubscribe request failed: " + message);
+      }
+    }
+  }
+  else if (topicString.endsWith("/data")) // Sensor data
+  {
+    Serial.print("Message:");
     Serial.println(message);
     Serial.println("-----------------------");
-
     parseSensorData(topicString, message);
   }
 }
