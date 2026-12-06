@@ -36,8 +36,8 @@ bool qmp_ok = false;
 bool send_enabled = true;
 
 // Status messages and background colors
-const String statusMessage [2] = {"Not sending data", "Sending data"};
-const uint16_t statusColor [2] = {TFT_BLUE, TFT_GREEN}; // Blue for not sending, Green for sending
+const String statusMessage [3] = {"Not sending data", "Sending data", "Connection  lost"};
+const uint16_t statusColor [3] = {TFT_BLUE, TFT_GREEN, TFT_RED}; // Blue for not sending, Green for sending, Red for connection lost
 
 // Timing variables for Wi-Fi and MQTT reconnection
 unsigned long lastWifiAttemptTime = 0;
@@ -103,13 +103,14 @@ void setup() {
   unsubscribe_topic = control_topic + "/unsubscribe";
   
   // Generate Mqtt topic 
-  mqtt_topic = String(mqtt_base_topic) + String(mqtt_specific_topic) + String(mqtt_username) + "/" + device_type + "/" + device_id + "/data";
+  mqtt_topic = String(mqtt_base_topic) + String(mqtt_specific_topic) + String(mqtt_username) + "/" + device_type + "data";
 
   // Configure Mqtt connection
   espClient.setCACert(ca_cert);
-
+  espClient.setHandshakeTimeout(5);
   client.setServer(mqtt_broker, mqtt_port);
   client.setBufferSize(MQTT_BUFFER_SIZE);
+  client.setSocketTimeout(5);
   client.setCallback(mqtt_callback);
 
   // Set Up For Recording Audio Data
@@ -142,10 +143,24 @@ void loop()
   // Store the time of the last sensor readings
   static unsigned long lastSensorRead = 0;
 
+  // Update display if connection status has changed
+  static bool lastConnectionStatus = false;
+  bool currentConnectionStatus = WiFi.status() == WL_CONNECTED && client.connected();
+
+  if (currentConnectionStatus != lastConnectionStatus) {
+    lastConnectionStatus = currentConnectionStatus;
+    draw_status(); // Update display with new connection status
+  }
+
   // Reconnect to Wi-Fi if disconnected
   if (WiFi.status() != WL_CONNECTED) {
     
     if(currentTime - lastWifiAttemptTime >= RECONNECT_INTERVAL) {
+      lastWifiAttemptTime = currentTime;
+
+      // Close previous Wi-Fi connection and attempt to reconnect
+      espClient.stop();
+      
       Serial.println("Wi-Fi disconnected. Attempting to reconnect...");
       WiFi.reconnect();
     }
@@ -161,6 +176,7 @@ void loop()
   // Process incoming MQTT messages
   client.loop();
 
+  // Record microphone data
   auto data = &rec_data[rec_data_index * record_length];
 
   if (M5.Mic.record(data, record_length, record_samplerate))
@@ -180,7 +196,7 @@ void loop()
   currentTime = millis();
 
   // Read and publish sensor data
-  if (currentTime - lastSensorRead >= READ_INTERVAL) {
+  if (send_enabled && client.connected() && currentTime - lastSensorRead >= READ_INTERVAL) {
     lastSensorRead = currentTime;
     
     publish_sensor_data_to_mqtt();
@@ -383,10 +399,18 @@ void read_button_data(void) {
  * The background color changes based on the data sending state.
  */
 void draw_status(void) {
-  M5.Display.fillScreen(statusColor[send_enabled]);
-  M5.Display.setTextColor(send_enabled ? TFT_BLACK : TFT_WHITE); // Set text color based on send_enabled
+  // Current device status
+  int satusIndex = send_enabled;
+  
+  if(WiFi.status() != WL_CONNECTED || !client.connected()) {
+    satusIndex = 2; // Connection lost
+  }
+
+  // Update display with status message and background color
+  M5.Display.fillScreen(statusColor[satusIndex]);
+  M5.Display.setTextColor(satusIndex == 2 ? TFT_WHITE : TFT_BLACK); // Set text color based on status
   M5.Display.setCursor(10, 10);
-  M5.Display.println(statusMessage[send_enabled]);
+  M5.Display.println(statusMessage[satusIndex]);
 }
 
 void mqtt_callback(char *topic, byte *payload, unsigned int length)
