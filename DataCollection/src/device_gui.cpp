@@ -3,6 +3,14 @@
 // Globals
 static String currentMqttTopic = "";
 static bool toggleAcceptTopic = true;
+static bool needsRedraw = false;
+
+// Current sensor values
+static double temperature = 0;
+static int humidity = 0;
+static double altitude = 0;
+static int battery = 0;
+static double acceleration[3] = { 0 }; // x, y, and z values
 
 void setupGUI()
 {
@@ -14,6 +22,13 @@ void updateGUI()
     // Checks whether device has been shaken
     // When shaken (Accellerometer movement detection) toggle 
     // Beep
+
+    // Check if we need to redraw the screen
+    if (needsRedraw)
+    {
+        drawSensorData();
+        needsRedraw = false; // Toggle redraw back to false
+    }
 }
 
 void parseSensorData(String topic, String message)
@@ -42,8 +57,52 @@ void parseSensorData(String topic, String message)
     if (currentMqttTopic == topic)
     {
         // Parse incoming data
-        double temp = data["temperature"];
+        temperature = data["temperature"];
+        humidity = data["humidity"];
+        altitude = data["altitude"];
+        battery = data["battery_level"];
+        acceleration[0] = data["acceleration"]["x"];
+        acceleration[1] = data["acceleration"]["y"];
+        acceleration[2] = data["acceleration"]["z"];
+        needsRedraw = true; // Toggle redraw screen bool each time sensor data is stored
 
-        Serial.printf("Temperature of device %s: %.2f\n",topic.c_str(), temp);
+        // Update display
+        Serial.printf("Temperature of device %s: %.2f\n",topic.c_str(), temperature);
+        Serial.printf("Humidity: %d\n", humidity);
+        Serial.printf("Altitude: %.2f\n", altitude);
+        Serial.printf("Battery: %d\n", battery);
+        Serial.printf("Acceleration X: %.3f\n", acceleration[0]);
+        Serial.printf("Acceleration Y: %.3f\n", acceleration[1]);
+        Serial.printf("Acceleration Z: %.3f\n", acceleration[2]);
+        Serial.println("-------------------------");
     }
+}
+
+void drawSensorData()
+{
+    M5.Display.fillRect(0, 40, 240, 95, TFT_GREEN); // Clear prev readings
+
+    M5.Display.setTextSize(2);
+    M5.Display.setTextColor(TFT_BLACK);
+
+    M5.Display.setCursor(5, 42);
+    M5.Display.printf("T:%.1fC", temperature);
+
+    M5.Display.setCursor(130, 42);
+    M5.Display.printf("H:%d%%", humidity);
+
+    M5.Display.setCursor(5, 64);
+    M5.Display.printf("A:%.1fm", altitude);
+
+    M5.Display.setCursor(130, 64);
+    M5.Display.printf("Bat:%d%%", battery);
+
+    M5.Display.setCursor(5, 86);
+    M5.Display.printf("X:%.3f", acceleration[0]);
+
+    M5.Display.setCursor(130, 86);
+    M5.Display.printf("Y:%.3f", acceleration[1]);
+
+    M5.Display.setCursor(70, 108);
+    M5.Display.printf("Z:%.3f", acceleration[2]);
 }

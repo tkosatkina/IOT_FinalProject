@@ -8,5 +8,6 @@
 void setupGUI(void);
 void updateGUI(void);
 void parseSensorData(String topic, String message);
+void drawSensorData(void);
 
 #endif
