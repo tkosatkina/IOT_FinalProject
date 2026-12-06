@@ -3,6 +3,7 @@
 
 #include <M5Unified.h>
 #include <PubSubClient.h>
+#include <ArduinoJson.h>
 
 void setupGUI(void);
 void updateGUI(void);
