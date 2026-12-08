@@ -6,8 +6,11 @@
 #include <ArduinoJson.h>
 
 void setupGUI(void);
-void updateGUI(void);
+void updateGUI(bool sendEnabled, bool connected);
 void parseSensorData(String topic, String message);
-void drawSensorData(void);
+void drawSensorData(bool sendEnabled);
+String getSelectedDeviceName();
+void requestGUIRedraw(void);
+void topicUnsubscribe(String topic);
 
 #endif

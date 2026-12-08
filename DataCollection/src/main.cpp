@@ -189,7 +189,7 @@ void loop()
   }
 
   // Continuously update device gui
-  updateGUI();
+  updateGUI(send_enabled, WiFi.status() == WL_CONNECTED && client.connected());
 
 
   // Get current time since device started
@@ -408,6 +408,8 @@ void draw_status(void) {
   M5.Display.setTextColor(satusIndex == 2 ? TFT_WHITE : TFT_BLACK); // Set text color based on status
   M5.Display.setCursor(10, 10);
   M5.Display.println(statusMessage[satusIndex]);
+
+  requestGUIRedraw();
 }
 
 void mqtt_callback(char *topic, byte *payload, unsigned int length)
@@ -466,6 +468,7 @@ void mqtt_callback(char *topic, byte *payload, unsigned int length)
       if (client.unsubscribe(message.c_str()))
       {
         Serial.println("Unsubscribed to: " + message);
+        topicUnsubscribe(message);
       }
       else
       {
