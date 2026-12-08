@@ -42,9 +42,9 @@ void updateGUI(bool sendEnabled, bool connected)
         currentTime = millis();
 
         // Check for fast magnitude above 2.2 and that a 750 ms cooldown has passed before detecting
-        if (magnitude > 2.2f && currentTime - lastShakeTime >= 750)
+        if (magnitude > 2.5f && currentTime - lastShakeTime >= 750)
         {
-            Serial.println("Shake detected!");
+            Serial.println("\nShake detected!\n");
             toggleAcceptTopic = true; // Shake detected - unlock to receive next topic
             M5.Speaker.tone(4000, 20); // Beep
 
