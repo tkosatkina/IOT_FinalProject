@@ -12,6 +12,10 @@ static double altitude = 0;
 static int battery = 0;
 static double acceleration[3] = { 0 }; // x, y, and z values
 
+// Shake timing
+static unsigned long lastShakeTime = 0;
+static unsigned long currentTime = 0;
+
 void setupGUI()
 {
 
@@ -20,8 +24,36 @@ void setupGUI()
 void updateGUI()
 {
     // Checks whether device has been shaken
-    // When shaken (Accellerometer movement detection) toggle 
-    // Beep
+    // When shaken (Accellerometer movement detection) toggle
+    if (M5.Imu.update())
+    {
+        auto imuData = M5.Imu.getImuData();
+
+        float x = imuData.accel.x;
+        float y = imuData.accel.y;
+        float z = imuData.accel.z;
+
+        // Calculate magnitude
+        float magnitude = sqrtf(x * x + y * y + z * z);
+
+        // if (millis() - lastPrintTime >= 250) // approx 4 times per second
+        // {
+        //     Serial.printf("Motion: %.2f\n", magnitude);
+        //     lastPrintTime = millis();
+        // }
+
+        currentTime = millis();
+
+        // Check for fast magnitude above 2.0 and that a 750 millisecond cooldown has passed before detecting
+        if (magnitude > 2.0f && currentTime - lastShakeTime >= 750)
+        {
+            Serial.println("Shake detected!");
+            toggleAcceptTopic = true; // Shake detected - unlock to receive next topic
+            M5.Speaker.tone(4000, 20); // Beep
+
+            lastShakeTime = currentTime;
+        }
+    }
 
     // Check if we need to redraw the screen
     if (needsRedraw)
@@ -51,6 +83,8 @@ void parseSensorData(String topic, String message)
         // Assign the incoming topic as our current topic
         currentMqttTopic = topic;
         toggleAcceptTopic = false;
+
+        Serial.println("Selected Topic: " + currentMqttTopic);
     }
     
     // Check if imcoming topic matches our current topic
