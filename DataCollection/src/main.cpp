@@ -347,9 +347,6 @@ void publish_sensor_data_to_mqtt(void) {
   // Initialise JSON object for the sensor data
   JsonDocument data;
 
-  // Include device Id
-  data["device_id"] = device_id;
-
   // Include sensor readings
   if (ENABLE_ENV_SENSOR) {
     read_unit_env(data);
