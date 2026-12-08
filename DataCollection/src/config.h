@@ -21,7 +21,7 @@ const char* device_type = "DataCollection/";
 const char* control_username = "ogingerich5354";
 
 // Timing configuration (ms)
-const unsigned long READ_INTERVAL = 30000; // ****Requirement for once per second sensor readings (1000)
+const unsigned long READ_INTERVAL = 1000; // ****Requirement for once per second sensor readings (1000)
 const unsigned long RECONNECT_INTERVAL = 5000;
 
 // I2C Pins for the external I2C port

@@ -82,7 +82,7 @@ void setup() {
 
   // Set up display
   M5.Display.setRotation(3);
-  M5.Display.setTextSize(3);
+  M5.Display.setTextSize(2);
 
   draw_status();
 
