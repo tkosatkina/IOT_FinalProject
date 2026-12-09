@@ -12,5 +12,6 @@ void drawSensorData(bool sendEnabled);
 String getSelectedDeviceName();
 void requestGUIRedraw(void);
 void topicUnsubscribe(String topic);
+void resetGUI(void);
 
 #endif

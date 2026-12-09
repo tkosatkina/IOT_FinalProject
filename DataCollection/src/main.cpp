@@ -149,6 +149,12 @@ void loop()
 
   if (currentConnectionStatus != lastConnectionStatus) {
     lastConnectionStatus = currentConnectionStatus;
+
+    // Reset selected topic and GUI state on reconnection
+    if (!currentConnectionStatus) {
+      resetGUI();
+    }
+    
     draw_status(); // Update display with new connection status
   }
 
