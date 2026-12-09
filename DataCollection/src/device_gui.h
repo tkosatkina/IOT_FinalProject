@@ -5,7 +5,6 @@
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
 
-void setupGUI(void);
 void updateGUI(bool sendEnabled, bool connected);
 void parseSensorData(String topic, String message);
 void drawSensorData(bool sendEnabled);

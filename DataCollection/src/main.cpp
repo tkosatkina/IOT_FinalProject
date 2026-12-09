@@ -124,9 +124,6 @@ void setup() {
 
   memset(rec_data, 0, record_size * sizeof(int16_t));
 
-  // Setup for device gui
-  setupGUI();
-
   Serial.printf("Setup complete. Device ID: %s, MQTT Topic: %s\n", device_id.c_str(), mqtt_topic.c_str());
 }
 

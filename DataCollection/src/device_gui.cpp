@@ -16,11 +16,6 @@ static double acceleration[3] = { 0 }; // x, y, and z values
 static unsigned long lastShakeTime = 0;
 static unsigned long currentTime = 0;
 
-void setupGUI()
-{
-
-}
-
 /*
 * The purpose of this function is to check for device shaking to unlock selection of another MQTT topic and
 * redraw stored sensor readings when the screen needs updating.
@@ -41,7 +36,7 @@ void updateGUI(bool sendEnabled, bool connected)
 
         currentTime = millis();
 
-        // Check for fast magnitude above 2.2 and that a 750 ms cooldown has passed before detecting
+        // Check for fast magnitude above 2.5 and that a 750 ms cooldown has passed before detecting
         if (magnitude > 2.5f && currentTime - lastShakeTime >= 750)
         {
             Serial.println("\nShake detected!\n");
