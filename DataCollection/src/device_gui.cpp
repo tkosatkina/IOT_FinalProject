@@ -193,3 +193,12 @@ void topicUnsubscribe(String topic)
         needsRedraw = true;
     }
 }
+
+/**
+ * This function resets the GUI state and MQTT topicon reconnection
+ */
+void resetGUI(void) {
+    currentMqttTopic = "";
+    toggleAcceptTopic = true;
+    needsRedraw = false;
+}
